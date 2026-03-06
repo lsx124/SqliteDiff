@@ -1,0 +1,207 @@
+﻿<Window x:Class="SqliteDiff.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:SqliteDiff.ViewModels"
+        mc:Ignorable="d"
+        Title="SQLite3 数据库差异对比"
+        Icon="pack://application:,,,/Assets/sd.ico"
+        Height="760"
+        Width="1280"
+        MinHeight="600"
+        MinWidth="1000">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="180" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0" Margin="0,0,10,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="100" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="100" />
+                </Grid.ColumnDefinitions>
+
+
+                <TextBlock Grid.Row="0" VerticalAlignment="Center" Text="数据库 A：" />
+                <TextBox Grid.Row="0"
+                         Grid.Column="1"
+                         Margin="4"
+                         Padding="6,4"
+                         VerticalAlignment="Center"
+                         AllowDrop="True"
+                         PreviewDragOver="DbPath_PreviewDragOver"
+                         Drop="LeftDbPath_Drop"
+                         ToolTip="路径输入支持拖放 SQLite 文件"
+                         Text="{Binding LeftDbPath, UpdateSourceTrigger=PropertyChanged}" />
+                <Button Grid.Row="0"
+                        Grid.Column="2"
+                        Margin="4"
+                        Padding="6,4"
+                        VerticalAlignment="Center"
+                        Command="{Binding BrowseLeftDbCommand}"
+                        Content="浏览..." />
+
+                <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="数据库 B：" />
+                <TextBox Grid.Row="2"
+                         Grid.Column="1"
+                         Margin="4"
+                         Padding="6,4"
+                         AllowDrop="True"
+                         PreviewDragOver="DbPath_PreviewDragOver"
+                         Drop="RightDbPath_Drop"
+                         ToolTip="路径输入支持拖放 SQLite 文件"
+                         Text="{Binding RightDbPath, UpdateSourceTrigger=PropertyChanged}" />
+                <Button Grid.Row="1"
+                        Grid.Column="2"
+                        Margin="4"
+                        Padding="6,4"
+                        VerticalAlignment="Center"
+                        Command="{Binding BrowseRightDbCommand}"
+                        Content="浏览..." />
+            </Grid>
+
+            <Button Grid.Column="1"
+                    Margin="0,0,0,0"
+                    Command="{Binding AnalyzeCommand}"
+                    Content="对比分析" />
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" BorderBrush="LightGray" BorderThickness="1" Padding="6" Margin="0,0,10,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" FontWeight="SemiBold" Text="数据表" />
+                    <ListBox ItemsSource="{Binding Tables}" SelectedItem="{Binding SelectedTable}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:TableItemViewModel}">
+                                <TextBlock Text="{Binding TableName}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="Black" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasDifference}" Value="True">
+                                                    <Setter Property="Foreground" Value="Red" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="1" BorderBrush="LightGray" BorderThickness="1" Padding="6">
+                <DockPanel>
+                    <ToolBar DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <ToggleButton Width="90"
+                                      Margin="0,0,6,0"
+                                      IsChecked="{Binding ShowDiffOnly}"
+                                      Content="只显示差异" />
+                        <ToggleButton Width="90"
+                                      Margin="0,0,12,0"
+                                      IsChecked="{Binding ShowAll}"
+                                      Content="显示全部" />
+                        <ToggleButton Width="90"
+                                      Margin="0,0,12,0"
+                                      IsChecked="{Binding HighlightDifferences}"
+                                      Content="高亮差异" />
+                        <TextBlock VerticalAlignment="Center" Text="搜索：" />
+                        <TextBox Width="260"
+                                 Margin="6,0,0,0"
+                                 Padding="4,2"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                    </ToolBar>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Margin="0,0,6,0" Padding="6,4" BorderBrush="LightGray" BorderThickness="1">
+                            <TextBlock Text="{Binding LeftDbName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </Border>
+
+                        <Border Grid.Column="1" Margin="6,0,0,0" Padding="6,4" BorderBrush="LightGray" BorderThickness="1">
+                            <TextBlock Text="{Binding RightDbName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </Border>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <DataGrid x:Name="LeftDataGrid"
+                                  Grid.Column="0"
+                                  Margin="0,0,6,0"
+                                  IsReadOnly="True"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Visible"
+                                  ScrollViewer.VerticalScrollBarVisibility="Visible"
+                                  ItemsSource="{Binding CurrentRowsView}">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsDifferent}" Value="True" />
+                                                <Condition Binding="{Binding DataContext.HighlightDifferences, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.InfoBrushKey}}" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                        </DataGrid>
+
+                        <DataGrid x:Name="RightDataGrid"
+                                  Grid.Column="1"
+                                  Margin="6,0,0,0"
+                                  IsReadOnly="True"
+                                  AutoGenerateColumns="False"
+                                  CanUserAddRows="False"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Visible"
+                                  ScrollViewer.VerticalScrollBarVisibility="Visible"
+                                  ItemsSource="{Binding CurrentRowsView}">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsDifferent}" Value="True" />
+                                                <Condition Binding="{Binding DataContext.HighlightDifferences, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.InfoBrushKey}}" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                        </DataGrid>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
