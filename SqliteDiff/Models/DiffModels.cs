@@ -2,24 +2,24 @@ namespace SqliteDiff.Models;
 
 public sealed class DiffAnalysisResult
 {
-    public required List<TableDiffResult> Tables { get; init; }
+    public List<TableDiffResult> Tables { get; set; } = new();
 }
 
 public sealed class TableDiffResult
 {
-    public required string TableName { get; init; }
-    public required bool HasDifference { get; init; }
-    public required List<string> LeftColumns { get; init; }
-    public required List<string> RightColumns { get; init; }
-    public required List<DiffRowResult> Rows { get; init; }
+    public string TableName { get; set; } = string.Empty;
+    public bool HasDifference { get; set; }
+    public List<string> LeftColumns { get; set; } = new();
+    public List<string> RightColumns { get; set; } = new();
+    public List<DiffRowResult> Rows { get; set; } = new();
 }
 
 public sealed class DiffRowResult
 {
-    public required string Key { get; init; }
-    public required Dictionary<string, string> LeftValues { get; init; }
-    public required Dictionary<string, string> RightValues { get; init; }
-    public required Dictionary<string, bool> LeftDiffFlags { get; init; }
-    public required Dictionary<string, bool> RightDiffFlags { get; init; }
-    public required bool IsDifferent { get; init; }
+    public string Key { get; set; } = string.Empty;
+    public Dictionary<string, string> LeftValues { get; set; } = new();
+    public Dictionary<string, string> RightValues { get; set; } = new();
+    public Dictionary<string, bool> LeftDiffFlags { get; set; } = new();
+    public Dictionary<string, bool> RightDiffFlags { get; set; } = new();
+    public bool IsDifferent { get; set; }
 }

@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+using System.Data.SQLite;
 using SqliteDiff.Models;
 
 namespace SqliteDiff.Services;
@@ -9,8 +9,8 @@ public sealed class SqliteDiffService
 
     public DiffAnalysisResult Analyze(string leftDbPath, string rightDbPath)
     {
-        using var leftConnection = new SqliteConnection($"Data Source={leftDbPath}");
-        using var rightConnection = new SqliteConnection($"Data Source={rightDbPath}");
+        using var leftConnection = new SQLiteConnection($"Data Source={leftDbPath}");
+        using var rightConnection = new SQLiteConnection($"Data Source={rightDbPath}");
 
         leftConnection.Open();
         rightConnection.Open();
@@ -122,7 +122,7 @@ public sealed class SqliteDiffService
         };
     }
 
-    private static HashSet<string> GetUserTables(SqliteConnection connection)
+    private static HashSet<string> GetUserTables(SQLiteConnection connection)
     {
         const string sql = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;";
 
@@ -140,7 +140,7 @@ public sealed class SqliteDiffService
         return result;
     }
 
-    private static List<TableColumn> GetColumns(SqliteConnection connection, string tableName)
+    private static List<TableColumn> GetColumns(SQLiteConnection connection, string tableName)
     {
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"PRAGMA table_info({QuoteIdentifier(tableName)});";
@@ -151,15 +151,15 @@ public sealed class SqliteDiffService
         while (reader.Read())
         {
             columns.Add(new TableColumn(
-                Name: reader.GetString(1),
-                PkOrder: reader.GetInt32(5)));
+                name: reader.GetString(1),
+                pkOrder: reader.GetInt32(5)));
         }
 
         return columns;
     }
 
     private static Dictionary<string, Dictionary<string, string>> ReadTableRows(
-        SqliteConnection connection,
+        SQLiteConnection connection,
         string tableName,
         IReadOnlyList<string> columns,
         IReadOnlyList<string> pkColumns)
@@ -184,7 +184,7 @@ public sealed class SqliteDiffService
             var content = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var column in columns)
             {
-                content[column] = FormatValue(rowData.GetValueOrDefault(column));
+                content[column] = FormatValue(GetDictionaryValue(rowData, column));
             }
 
             rows[key] = content;
@@ -201,7 +201,7 @@ public sealed class SqliteDiffService
 
         foreach (var column in columns)
         {
-            values[column] = row?.GetValueOrDefault(column) ?? string.Empty;
+            values[column] = GetDictionaryValue(row, column) ?? string.Empty;
         }
 
         return values;
@@ -224,8 +224,8 @@ public sealed class SqliteDiffService
                 continue;
             }
 
-            var sideValue = sideRow?.GetValueOrDefault(column) ?? string.Empty;
-            var otherValue = otherRow?.GetValueOrDefault(column) ?? string.Empty;
+            var sideValue = GetDictionaryValue(sideRow, column) ?? string.Empty;
+            var otherValue = GetDictionaryValue(otherRow, column) ?? string.Empty;
             flags[column] = !string.Equals(sideValue, otherValue, StringComparison.Ordinal);
         }
 
@@ -241,7 +241,7 @@ public sealed class SqliteDiffService
 
         return string.Join(
             "|",
-            pkColumns.Select(column => $"{column}={FormatValue(rowData.GetValueOrDefault(column))}"));
+            pkColumns.Select(column => $"{column}={FormatValue(GetDictionaryValue(rowData, column))}"));
     }
 
     private static string EnsureUniqueKey(Dictionary<string, Dictionary<string, string>> existingRows, string key)
@@ -272,7 +272,7 @@ public sealed class SqliteDiffService
 
         return value switch
         {
-            byte[] bytes => Convert.ToHexString(bytes),
+            byte[] bytes => BitConverter.ToString(bytes).Replace("-", string.Empty),
             _ => value.ToString() ?? string.Empty
         };
     }
@@ -282,5 +282,25 @@ public sealed class SqliteDiffService
         return $"\"{identifier.Replace("\"", "\"\"")}\"";
     }
 
-    private sealed record TableColumn(string Name, int PkOrder);
+    private static TValue? GetDictionaryValue<TValue>(Dictionary<string, TValue>? source, string key)
+    {
+        if (source is null)
+        {
+            return default;
+        }
+
+        return source.TryGetValue(key, out var value) ? value : default;
+    }
+
+    private sealed class TableColumn
+    {
+        public string Name { get; }
+        public int PkOrder { get; }
+
+        public TableColumn(string name, int pkOrder)
+        {
+            Name = name;
+            PkOrder = pkOrder;
+        }
+    }
 }

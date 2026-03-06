@@ -1,56 +1,175 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Windows.Data;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
+using System.Windows.Input;
+using GalaSoft.MvvmLight;
+using GalaSoft.MvvmLight.CommandWpf;
 using Microsoft.Win32;
 using SqliteDiff.Models;
 using SqliteDiff.Services;
 
 namespace SqliteDiff.ViewModels;
 
-public partial class MainWindowViewModel : ObservableObject
+public class MainWindowViewModel : ViewModelBase
 {
     private readonly SqliteDiffService _diffService;
     private readonly Dictionary<string, List<DiffRowItemViewModel>> _tableRows = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TableColumnsViewModel> _tableColumns = new(StringComparer.OrdinalIgnoreCase);
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LeftDbName))]
     private string _leftDbPath = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RightDbName))]
     private string _rightDbPath = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowAll))]
     private bool _showDiffOnly = true;
-
-    [ObservableProperty]
     private bool _highlightDifferences = true;
-
-    [ObservableProperty]
     private string _searchText = string.Empty;
-
-    [ObservableProperty]
     private string _statusMessage = "请选择两个数据库文件后点击“对比分析”。";
-
-    [ObservableProperty]
     private TableItemViewModel? _selectedTable;
+    private List<string> _currentLeftColumns = new();
+    private List<string> _currentRightColumns = new();
 
-    [ObservableProperty]
-    private List<string> _currentLeftColumns = [];
+    public ObservableCollection<TableItemViewModel> Tables { get; } = new();
 
-    [ObservableProperty]
-    private List<string> _currentRightColumns = [];
-
-    public ObservableCollection<TableItemViewModel> Tables { get; } = [];
-
-    public ObservableCollection<DiffRowItemViewModel> CurrentRows { get; } = [];
+    public ObservableCollection<DiffRowItemViewModel> CurrentRows { get; } = new();
 
     public ICollectionView CurrentRowsView { get; }
+
+    public ICommand BrowseLeftDbCommand { get; }
+
+    public ICommand BrowseRightDbCommand { get; }
+
+    public ICommand AnalyzeCommand { get; }
+
+    public string LeftDbPath
+    {
+        get => _leftDbPath;
+        set
+        {
+            if (_leftDbPath == value)
+            {
+                return;
+            }
+
+            _leftDbPath = value;
+            RaisePropertyChanged(nameof(LeftDbPath));
+            RaisePropertyChanged(nameof(LeftDbName));
+        }
+    }
+
+    public string RightDbPath
+    {
+        get => _rightDbPath;
+        set
+        {
+            if (_rightDbPath == value)
+            {
+                return;
+            }
+
+            _rightDbPath = value;
+            RaisePropertyChanged(nameof(RightDbPath));
+            RaisePropertyChanged(nameof(RightDbName));
+        }
+    }
+
+    public bool ShowDiffOnly
+    {
+        get => _showDiffOnly;
+        set
+        {
+            if (_showDiffOnly == value)
+            {
+                return;
+            }
+
+            _showDiffOnly = value;
+            RaisePropertyChanged(nameof(ShowDiffOnly));
+            RaisePropertyChanged(nameof(ShowAll));
+            CurrentRowsView.Refresh();
+        }
+    }
+
+    public bool HighlightDifferences
+    {
+        get => _highlightDifferences;
+        set
+        {
+            if (_highlightDifferences == value)
+            {
+                return;
+            }
+
+            _highlightDifferences = value;
+            RaisePropertyChanged(nameof(HighlightDifferences));
+        }
+    }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (_searchText == value)
+            {
+                return;
+            }
+
+            _searchText = value;
+            RaisePropertyChanged(nameof(SearchText));
+            CurrentRowsView.Refresh();
+        }
+    }
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        set
+        {
+            if (_statusMessage == value)
+            {
+                return;
+            }
+
+            _statusMessage = value;
+            RaisePropertyChanged(nameof(StatusMessage));
+        }
+    }
+
+    public TableItemViewModel? SelectedTable
+    {
+        get => _selectedTable;
+        set
+        {
+            if (_selectedTable == value)
+            {
+                return;
+            }
+
+            _selectedTable = value;
+            RaisePropertyChanged(nameof(SelectedTable));
+            LoadTableRows(_selectedTable?.TableName);
+        }
+    }
+
+    public List<string> CurrentLeftColumns
+    {
+        get => _currentLeftColumns;
+        set
+        {
+            _currentLeftColumns = value;
+            RaisePropertyChanged(nameof(CurrentLeftColumns));
+        }
+    }
+
+    public List<string> CurrentRightColumns
+    {
+        get => _currentRightColumns;
+        set
+        {
+            _currentRightColumns = value;
+            RaisePropertyChanged(nameof(CurrentRightColumns));
+        }
+    }
 
     public bool ShowAll
     {
@@ -65,26 +184,14 @@ public partial class MainWindowViewModel : ObservableObject
     public MainWindowViewModel(SqliteDiffService diffService)
     {
         _diffService = diffService;
+        BrowseLeftDbCommand = new RelayCommand(BrowseLeftDb);
+        BrowseRightDbCommand = new RelayCommand(BrowseRightDb);
+        AnalyzeCommand = new RelayCommand(Analyze);
+
         CurrentRowsView = CollectionViewSource.GetDefaultView(CurrentRows);
-        CurrentRowsView.Filter = FilterCurrentRows;
+        CurrentRowsView.Filter = item => FilterCurrentRows(item);
     }
 
-    partial void OnSelectedTableChanged(TableItemViewModel? value)
-    {
-        LoadTableRows(value?.TableName);
-    }
-
-    partial void OnShowDiffOnlyChanged(bool value)
-    {
-        CurrentRowsView.Refresh();
-    }
-
-    partial void OnSearchTextChanged(string value)
-    {
-        CurrentRowsView.Refresh();
-    }
-
-    [RelayCommand]
     private void BrowseLeftDb()
     {
         var selectedPath = SelectDbFile();
@@ -94,7 +201,6 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
     private void BrowseRightDb()
     {
         var selectedPath = SelectDbFile();
@@ -104,7 +210,6 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
     private void Analyze()
     {
         if (!ValidatePath(LeftDbPath) || !ValidatePath(RightDbPath))
@@ -147,17 +252,16 @@ public partial class MainWindowViewModel : ObservableObject
         _tableRows.Clear();
         _tableColumns.Clear();
         CurrentRows.Clear();
-        CurrentLeftColumns = [];
-        CurrentRightColumns = [];
+        CurrentLeftColumns = new List<string>();
+        CurrentRightColumns = new List<string>();
 
         foreach (var table in result.Tables)
         {
             Tables.Add(new TableItemViewModel(table.TableName, table.HasDifference, table.LeftColumns, table.RightColumns));
             _tableColumns[table.TableName] = new TableColumnsViewModel(table.LeftColumns, table.RightColumns);
-            _tableRows[table.TableName] =
-            [
-                .. table.Rows.Select(row => new DiffRowItemViewModel(row.Key, row.LeftValues, row.RightValues, row.LeftDiffFlags, row.RightDiffFlags, row.IsDifferent))
-            ];
+            _tableRows[table.TableName] = table.Rows
+                .Select(row => new DiffRowItemViewModel(row.Key, row.LeftValues, row.RightValues, row.LeftDiffFlags, row.RightDiffFlags, row.IsDifferent))
+                .ToList();
         }
 
         SelectedTable = Tables.FirstOrDefault();
@@ -171,13 +275,13 @@ public partial class MainWindowViewModel : ObservableObject
             || !_tableRows.TryGetValue(tableName, out var rows)
             || !_tableColumns.TryGetValue(tableName, out var columns))
         {
-            CurrentLeftColumns = [];
-            CurrentRightColumns = [];
+            CurrentLeftColumns = new List<string>();
+            CurrentRightColumns = new List<string>();
             return;
         }
 
-        CurrentLeftColumns = [.. columns.LeftColumns];
-        CurrentRightColumns = [.. columns.RightColumns];
+        CurrentLeftColumns = columns.LeftColumns.ToList();
+        CurrentRightColumns = columns.RightColumns.ToList();
 
         foreach (var row in rows)
         {
@@ -187,7 +291,7 @@ public partial class MainWindowViewModel : ObservableObject
         CurrentRowsView.Refresh();
     }
 
-    private bool FilterCurrentRows(object item)
+    private bool FilterCurrentRows(object? item)
     {
         if (item is not DiffRowItemViewModel row)
         {
@@ -204,9 +308,9 @@ public partial class MainWindowViewModel : ObservableObject
             return true;
         }
 
-        return row.Key.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
-             || row.LeftValues.Values.Any(value => value.Contains(SearchText, StringComparison.OrdinalIgnoreCase))
-             || row.RightValues.Values.Any(value => value.Contains(SearchText, StringComparison.OrdinalIgnoreCase));
+           return row.Key.IndexOf(SearchText, StringComparison.OrdinalIgnoreCase) >= 0
+               || row.LeftValues.Values.Any(value => value.IndexOf(SearchText, StringComparison.OrdinalIgnoreCase) >= 0)
+               || row.RightValues.Values.Any(value => value.IndexOf(SearchText, StringComparison.OrdinalIgnoreCase) >= 0);
     }
 
     private static string? SelectDbFile()
